@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0c10">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>0 CAD ビューア</title>
+<style>
+:root{--bg:#0a0c10;--panel:#14181e;--line:#323d4a;--btn:#262d38;--btnl:#3d4757;--acc:#0696d7;--accl:#5bc0f8;--tx:#e3e8f0;--sub:#aab4c3}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-family:"Yu Gothic UI","Meiryo UI",sans-serif;font-size:15px;touch-action:none;overscroll-behavior:none}
+#stage{position:fixed;inset:0;background:linear-gradient(#1b2433,#0b0e13)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;height:calc(52px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding-left:14px;padding-right:8px;gap:8px;z-index:5}
+#title{flex:1;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#title b{color:var(--accl)}
+.sbtn{background:var(--btn);border:1px solid var(--btnl);color:var(--tx);border-radius:8px;min-height:40px;padding:0 14px;font:inherit}
+.sbtn:active{background:#38424f;border-color:var(--acc)}
+#cube{position:fixed;right:10px;top:calc(62px + env(safe-area-inset-top));width:96px;height:96px;z-index:4;border-radius:10px;background:rgba(20,24,30,.55);border:1px solid var(--line);touch-action:none}
+#bottom{position:fixed;left:0;right:0;bottom:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:flex;gap:6px;background:var(--bg);border-top:1px solid var(--line);z-index:5}
+.tool{flex:1;min-height:60px;border-radius:10px;background:var(--btn);border:1px solid var(--btnl);color:var(--tx);font:inherit;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
+.tool svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tool.on{background:var(--acc);border-color:var(--accl);color:#fff;font-weight:bold}
+.tool:disabled{opacity:.4}
+#panel{position:fixed;left:8px;right:8px;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:none}
+#panel.show{display:block;border-color:var(--acc)}
+.row{display:flex;gap:6px;align-items:center;margin:4px 0}
+.seg{flex:1;min-height:44px;border-radius:8px;background:#222a36;border:1px solid #3a4658;color:var(--tx);font:inherit}
+.seg.on{background:#1d4b73;border-color:#4aa3ff;color:#fff;font-weight:bold}
+input[type=range]{flex:1;height:44px;accent-color:var(--acc);touch-action:pan-x}
+#result{position:fixed;left:8px;right:8px;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:none}
+#result.show{display:block}
+#result .big{font-size:24px;font-weight:bold;color:#dcecff}
+#result .sm{color:var(--sub);font-size:14px;margin-top:2px}
+#hint{position:fixed;left:0;right:0;text-align:center;color:var(--sub);font-size:13px;pointer-events:none;z-index:3}
+#msg{position:fixed;left:20px;right:20px;top:45%;text-align:center;color:var(--sub);line-height:1.8;z-index:3}
+#sheet{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:2px solid #e8a24f;padding:12px 12px calc(12px + env(safe-area-inset-bottom));display:none;z-index:9}
+#sheet.show{display:block}
+#sheet textarea{width:100%;height:96px;background:#0e131a;color:var(--tx);border:1px solid var(--btnl);border-radius:8px;padding:10px;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text;resize:none}
+#sheet .meta{color:var(--sub);font-size:12px;margin-bottom:6px}
+#menu{position:fixed;right:8px;top:calc(56px + env(safe-area-inset-top));z-index:10;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:none;min-width:200px;overflow:hidden}
+#menu.show{display:block}
+#menu button{display:block;width:100%;text-align:left;min-height:48px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--tx);font:inherit;padding:0 14px}
+#menu button:active{background:#22354b}
+#files{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:11;display:none}
+#files.show{display:block}
+#files .box{position:absolute;left:12px;right:12px;top:12%;max-height:70%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
+#files .it{min-height:52px;display:flex;align-items:center;padding:0 12px;border-bottom:1px solid var(--line)}
+#files .it:active{background:#22354b}
+#status{color:var(--sub);font-size:12px}
+</style></head><body>
+<div id="stage"><canvas id="gl"></canvas></div>
+<div id="top"><div id="title"><b>0 CAD</b>　ビューア</div><span id="status"></span><button class="sbtn" id="btnMenu">⋮</button></div>
+<canvas id="cube" width="192" height="192"></canvas>
+<div id="msg">右上の ⋮ から<br>「ファイルを開く」を選んでください</div>
+<div id="hint"></div>
+<div id="result"></div>
+<div id="panel"></div>
+<div id="bottom">
+<button class="tool" id="tFit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span id="tFitL">全体表示</span></button>
+<button class="tool" id="tHide"><svg viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><path d="M4 20L20 4"/></svg>非表示</button>
+<button class="tool" id="tSec"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 12h16" stroke-dasharray="2 2"/></svg>断面</button>
+<button class="tool" id="tDim"><svg viewBox="0 0 24 24"><path d="M3 18L21 6M3 14v8M21 2v8"/></svg>寸法</button>
+<button class="tool" id="tCom"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>コメント</button>
+</div>
+<div id="sheet"><div class="meta" id="shMeta"></div><textarea id="shText" placeholder="コメントを入力（自動保存）"></textarea>
+<div class="row"><button class="sbtn" id="shDel" style="color:#ff8a8a">削除</button><span style="flex:1"></span><button class="sbtn" id="shClose" style="min-width:110px;background:var(--acc);border-color:var(--accl);color:#fff">閉じる</button></div></div>
+<div id="menu"><button id="mOpen">ファイルを開く</button><button id="mLogin">Googleにログイン</button><button id="mDemo">サンプルを開く</button></div>
+<div id="files"><div class="box" id="fileBox"></div></div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<script type="module" src="app.js"></script>
+</body></html>
