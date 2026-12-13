@@ -314,6 +314,17 @@ async function openDrive(m){
   setStatus('');
 }
 function loadLocalComments(){try{const d=JSON.parse(localStorage.getItem('0cad-comments:'+state.name)||'null');if(d&&d.items){state.comments=d.items;rebuildMarkers();}}catch(e){}}
+async function openLatest(){
+  try{setStatus('読み込み中…');const m=await Drive.latestModel();
+    if(!m){setStatus('');$('msg').style.display='';$('msg').innerHTML='まだ書き出されたものがありません<br>0 CADの「スマホへ」か「見せて」で書き出してください';return;}
+    await openDrive(m);}
+  catch(e){setStatus('');showLatestButton(e.message&&e.message!=='popup_closed'?'開けませんでした: '+e.message:'');}
+}
+function showLatestButton(note){const m=$('msg');m.style.display='';m.style.pointerEvents='auto';
+  m.innerHTML=(note?`<div style="margin-bottom:14px">${note}</div>`:'')+'<button class="sbtn" id="bLatest" style="min-height:64px;font-size:18px;padding:0 28px;background:var(--acc);border-color:var(--accl);color:#fff;font-weight:bold">最後に見せたものを開く</button><div style="margin-top:14px;font-size:13px">初回はGoogleログインが出ます</div>';
+  $('bLatest').onclick=()=>{m.style.display='none';openLatest();};}
 if(location.search.includes('demo'))openFromUrl('./demo/');
+else if(Drive.hasToken())openLatest();
+else showLatestButton('');
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__v={state,THREE,camera,controls,pick,loadModel,setMode,setSection,applySection,onDimTap,tween};

@@ -31,6 +31,17 @@ export async function listModels(){
   const out=[];for(const r of roots){out.push(...await list(`'${r.id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`));}
   return out;
 }
+export function hasToken(){return !!token&&Date.now()<tokenExp;}
+export async function latestModel(){
+  const roots=await list(`name='${ROOT_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  let best=null;
+  for(const r of roots){const f=(await list(`'${r.id}' in parents and name='最新.json' and trashed=false`))[0];
+    if(f&&(!best||f.modifiedTime>best.f.modifiedTime))best={r,f};}
+  if(!best)return null;
+  const j=await api(`/drive/v3/files/${best.f.id}?alt=media&supportsAllDrives=true`).then(r=>r.json());
+  const m=(await list(`'${best.r.id}' in parents and name='${String(j.name).replace(/'/g,"\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`))[0];
+  return m||null;
+}
 export async function openModel(m){
   const files=await list(`'${m.id}' in parents and trashed=false`);
   const by=n=>files.find(f=>f.name===n);
