@@ -297,6 +297,7 @@ $('btnMenu').onclick=e=>{e.stopPropagation();$('menu').classList.toggle('show');
 addEventListener('pointerdown',e=>{if(!$('menu').contains(e.target)&&e.target!==$('btnMenu'))$('menu').classList.remove('show');});
 $('mDemo').onclick=async()=>{$('menu').classList.remove('show');await openFromUrl('./demo/');};
 $('mLogin').onclick=async()=>{$('menu').classList.remove('show');try{await Drive.login();setStatus('ログインしました');}catch(e){setStatus('ログイン失敗');}};
+$('btnSync').onclick=async()=>{setStatus('更新中…');if(await Drive.trySilent())openLatest();else{setStatus('');setStatus('ログインできませんでした');}};
 $('mOpen').onclick=async()=>{$('menu').classList.remove('show');
   try{const list=await Drive.listModels();const box=$('fileBox');
     box.innerHTML=list.length?'':'<div class="it">スマホ書き出しのフォルダがありません</div>';
@@ -310,8 +311,32 @@ async function openFromUrl(base){
 async function openDrive(m){
   setStatus('読み込み中…');const {glb,info,comments}=await Drive.openModel(m);
   await loadModel(glb,info,m.name);
-  if(comments&&comments.items){state.comments=comments.items;rebuildMarkers();}else loadLocalComments();
+  cacheSave(glb,info,m.name);
+  mergeComments(comments);
+  $('btnSync').style.display='none';
   setStatus('');
+}
+function mergeComments(remote){
+  let local=null;try{local=JSON.parse(localStorage.getItem('0cad-comments:'+state.name)||'null');}catch(e){}
+  const map=new Map();let changed=false;
+  ((remote&&remote.items)||[]).forEach(c=>map.set(c.id,c));
+  ((local&&local.items)||[]).forEach(c=>{const o=map.get(c.id);if(!o||o.updated_at<c.updated_at){map.set(c.id,c);changed=true;}});
+  state.comments=[...map.values()].sort((x,y)=>x.created_at<y.created_at?-1:1);rebuildMarkers();
+  if(changed)persistNow();
+}
+// 前回のモデルを端末に控える（ログインなしですぐ表示するため）
+async function cacheSave(glb,info,name){try{const c=await caches.open('0cad-last');
+  await c.put('/glb',new Response(glb));await c.put('/info',new Response(JSON.stringify(info)));await c.put('/name',new Response(name));}catch(e){}}
+async function cacheLoad(){try{const c=await caches.open('0cad-last');const g=await c.match('/glb');if(!g)return null;
+  return {glb:await g.arrayBuffer(),info:await (await c.match('/info')).json(),name:await (await c.match('/name')).text()};}catch(e){return null;}}
+async function startOffline(){
+  const c=await cacheLoad();
+  if(!c){showLatestButton('');return;}
+  await loadModel(c.glb,c.info,c.name);loadLocalComments();
+  $('title').innerHTML='<b>0 CAD</b>　'+c.name+' <span style="color:var(--sub);font-size:12px">（前回）</span>';
+  $('btnSync').style.display='';
+  // ログイン済みの端末なら、最初の1タップだけで裏で最新に更新する（選択や回転の邪魔はしない）
+  if(Drive.hasHint()){const once=async()=>{removeEventListener('pointerup',once,true);if(await Drive.trySilent())openLatest();};addEventListener('pointerup',once,true);}
 }
 function loadLocalComments(){try{const d=JSON.parse(localStorage.getItem('0cad-comments:'+state.name)||'null');if(d&&d.items){state.comments=d.items;rebuildMarkers();}}catch(e){}}
 async function openLatest(){
@@ -325,6 +350,6 @@ function showLatestButton(note){const m=$('msg');m.style.display='';m.style.poin
   $('bLatest').onclick=()=>{m.style.display='none';openLatest();};}
 if(location.search.includes('demo'))openFromUrl('./demo/');
 else if(Drive.hasToken())openLatest();
-else showLatestButton('');
+else startOffline();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__v={state,THREE,camera,controls,pick,loadModel,setMode,setSection,applySection,onDimTap,tween};
