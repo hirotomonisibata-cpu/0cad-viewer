@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OrbitControls} from './lib/OrbitControls.js';
+import {FreeControls} from './free_controls.js';
 import {GLTFLoader} from './lib/GLTFLoader.js';
 import * as Drive from './drive.js';
 
@@ -11,10 +11,7 @@ renderer.localClippingEnabled=true;
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(35,1,1,100000);
 camera.up.set(0,0,1);
-const controls=new OrbitControls(camera,canvas);
-controls.enableDamping=true;controls.dampingFactor=.12;controls.rotateSpeed=.9;
-controls.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};
-controls.screenSpacePanning=true;
+const controls=new FreeControls(camera,canvas);
 scene.add(new THREE.HemisphereLight(0xdfe8f5,0x202833,1.15));
 const dl=new THREE.DirectionalLight(0xffffff,1.6);scene.add(dl);scene.add(dl.target);
 
@@ -59,7 +56,7 @@ function fovK(){return Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*Math.min
 function homeView(){
   const c=bbox.getCenter(new THREE.Vector3());
   const d=bsize*.5/fovK();
-  controls.target.copy(c);camera.position.copy(c).add(new THREE.Vector3(1,-1.15,.8).normalize().multiplyScalar(d));
+  controls.target.copy(c);camera.up.set(0,0,1);camera.position.copy(c).add(new THREE.Vector3(1,-1.15,.8).normalize().multiplyScalar(d));
   controls.update();
 }
 function visibleBox(list){const b=new THREE.Box3();(list||state.bodies).forEach(o=>{if(o.visible)b.union(new THREE.Box3().setFromObject(o));});return b;}
@@ -70,8 +67,8 @@ function fitTo(b,animate=true){
   tween(c,c.clone().add(dir.multiplyScalar(d)));
 }
 let tw=null;
-function tween(target,pos){const t0=performance.now(),T0=controls.target.clone(),P0=camera.position.clone();
-  tw=t=>{const k=Math.min(1,(t-t0)/280),e=1-Math.pow(1-k,3);controls.target.lerpVectors(T0,target,e);camera.position.lerpVectors(P0,pos,e);if(k>=1)tw=null;};}
+function tween(target,pos){const t0=performance.now(),T0=controls.target.clone(),P0=camera.position.clone(),U0=camera.up.clone(),Z=new THREE.Vector3(0,0,1);
+  tw=t=>{const k=Math.min(1,(t-t0)/280),e=1-Math.pow(1-k,3);controls.target.lerpVectors(T0,target,e);camera.position.lerpVectors(P0,pos,e);camera.up.lerpVectors(U0,Z,e).normalize();if(k>=1)tw=null;};}
 
 // ---------- 選択 / 非表示 ----------
 function setSelected(o){
