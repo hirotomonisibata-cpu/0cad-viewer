@@ -8,29 +8,15 @@ try{const t=JSON.parse(sessionStorage.getItem('0cad-tok')||'null');if(t&&t.exp>D
 
 function loadGis(){return new Promise((res,rej)=>{if(window.google&&google.accounts)return res();
   const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=res;s.onerror=()=>rej(new Error('Googleに接続できません'));document.head.appendChild(s);});}
-const HINT_KEY='0cad-hint';
-export function hasHint(){try{return !!localStorage.getItem(HINT_KEY);}catch(e){return false;}}
-let refreshT=null;
 export async function login(){
   await loadGis();
-  const hint=hasHint()?localStorage.getItem(HINT_KEY):'';
   return new Promise((res,rej)=>{
-    tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,
-      callback:r=>{
-        if(r.error)return rej(new Error(r.error));
-        token=r.access_token;tokenExp=Date.now()+(r.expires_in-60)*1000;
-        sessionStorage.setItem('0cad-tok',JSON.stringify({tok:token,exp:tokenExp}));
-        clearTimeout(refreshT);refreshT=setTimeout(()=>{trySilent();},Math.max(60000,(r.expires_in-300)*1000));
-        if(!hint)learnHint();
-        res();},
-      error_callback:e=>rej(new Error(e&&e.type||'popup'))});
-    const o={prompt:''};if(hint)o.login_hint=hint;
-    tc.requestAccessToken(o);});
+    tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:r=>{
+      if(r.error)return rej(new Error(r.error));
+      token=r.access_token;tokenExp=Date.now()+(r.expires_in-60)*1000;
+      sessionStorage.setItem('0cad-tok',JSON.stringify({tok:token,exp:tokenExp}));res();}});
+    tc.requestAccessToken({prompt:token?'':'consent'});});
 }
-// 画面操作の中から呼ぶ。同意済みなら Google の画面はほぼ出ず自動で閉じる。失敗しても例外にしない
-export async function trySilent(){try{await login();return true;}catch(e){return false;}}
-async function learnHint(){try{const r=await api('/drive/v3/about?fields=user(emailAddress)');const u=(await r.json()).user;
-  if(u&&u.emailAddress)localStorage.setItem(HINT_KEY,u.emailAddress);}catch(e){}}
 async function ensure(){if(!token||Date.now()>tokenExp)await login();}
 async function api(path,opt={}){
   await ensure();
