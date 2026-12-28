@@ -934,7 +934,7 @@ function refreshStudioCube(){
 }
 cs.add(cube);
 const axl=[[1,0,0,0xe2483d],[0,1,0,0x57b24a],[0,0,1,0x3f82e6]].map(([x,y,z,c])=>{const l=mkLine(new THREE.Vector3(-.7,-.7,-.7),new THREE.Vector3(x?.95:-.7,y?.95:-.7,z?.95:-.7),c);l.material.linewidth=2;l.material.depthTest=true;cs.add(l);return l;});
-function drawCube(){const d=camera.position.clone().sub(controls.target).normalize();cc.position.copy(d.multiplyScalar(4.6));cc.lookAt(0,0,0);cr.render(cs,cc);}
+function drawCube(){const d=camera.position.clone().sub(controls.target).normalize();cc.position.copy(d.multiplyScalar(5.35));cc.lookAt(0,0,0);cr.render(cs,cc);}
 const NORM=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
 cvs.addEventListener('pointerup',e=>{
   const r=cvs.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);
