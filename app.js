@@ -151,7 +151,7 @@ async function loadModel(glb,info,name,sourceKey){
   rebuildGrid();
   camera.near=Math.max(bsize/2000,.05);camera.far=bsize*50;camera.updateProjectionMatrix();
   $('msg').style.display='none';
-  $('title').innerHTML='<b>0 CAD</b><span class="sep">|</span><span class="nm">'+esc(name||'ビューア')+'</span>';
+  $('title').innerHTML='<b>0CAD</b><span class="sep">|</span><span class="nm">'+esc(name||'Viewer')+'</span>';
   $('kbHint').classList.add('show');
   setSection(false);setMode('view');homeView();updateButtons();
   state.comments=[];state.replies={items:[],done:[]};rebuildMarkers();showTimebar();
@@ -628,7 +628,7 @@ function loadLocalComments(){
 }
 function showGate(note){const m=$('msg');m.style.display='';m.style.pointerEvents='auto';$('kbHint').classList.remove('show');
   const mm=new URLSearchParams(location.search).get('m')||'';
-  m.innerHTML=`<div class="gate glass"><h2><b>0 CAD</b> ビューア</h2>${note?`<div class="gnote">${esc(note)}</div>`:''}<input id="gName" placeholder="お名前（初回のみ）"><input id="gPw" type="password" placeholder="パスワード"><button class="sbtn gbtn" id="gGo">開く</button></div>`;
+  m.innerHTML=`<div class="gate glass"><h2><b>0CAD</b> Viewer</h2>${note?`<div class="gnote">${esc(note)}</div>`:''}<input id="gName" placeholder="お名前（初回のみ）"><input id="gPw" type="password" placeholder="パスワード"><button class="sbtn gbtn" id="gGo">開く</button></div>`;
   $('gName').value=state.me.name||'';
   $('gGo').onclick=async()=>{const name=$('gName').value.trim(),pw=$('gPw').value;if(!name||!pw){showGate('お名前とパスワードを入れてください');return;}
     state.me.name=name;safeSetStorage('0cad-name',name);setStatus('読み込み中…');
