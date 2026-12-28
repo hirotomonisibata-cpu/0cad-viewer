@@ -57,7 +57,9 @@ function buildStudioEnv(){
 buildStudioEnv();
 
 // カメラ基準の3点ライティング＋半球光
-scene.add(new THREE.HemisphereLight(0xdce8f8,0x1c2533,0.65));
+const hemiLight=new THREE.HemisphereLight(0xdce8f8,0x1c2533,.65);
+hemiLight.position.set(0,0,1);
+scene.add(hemiLight);
 const keyLight=new THREE.DirectionalLight(0xf8fbff,1.6);scene.add(keyLight);scene.add(keyLight.target);
 const fillLight=new THREE.DirectionalLight(0x9ec5eb,0.55);scene.add(fillLight);scene.add(fillLight.target);
 const rimLight=new THREE.DirectionalLight(0xd0e8ff,0.7);scene.add(rimLight);scene.add(rimLight.target);
@@ -90,26 +92,201 @@ let loadSeq=0;
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();layout();}
 addEventListener('resize',resize);
 
+
+// 0CAD Studio HUD v6
+const STUDIO={
+  dark:{
+    meta:'#070b11',
+    hemi:[0xe2efff,0x26364b,.78],
+    key:[0xf8fbff,1.72],
+    fill:[0x9dc9f5,.58],
+    rim:[0xc7e6ff,.88],
+    exposure:1.06,
+    edge:[0x07111e,.58],
+    grid:[0x91b9da,.22],
+    shadow:[0x020712,.69],
+    cube:['#42566e','#1b293c','#88a5c4','#e3f2ff','#7dd3fc']
+  },
+  light:{
+    meta:'#eef2f7',
+    hemi:[0xf8fbff,0xc7d4e2,.92],
+    key:[0xfffcf5,1.52],
+    fill:[0xe0efff,.72],
+    rim:[0xd8eaff,.66],
+    exposure:1.01,
+    edge:[0x34485e,.48],
+    grid:[0x728eac,.28],
+    shadow:[0x526b87,.36],
+    cube:['#ffffff','#d6e3f1','#91a7c0','#233952','#0284c7']
+  }
+};
+
+let studioTheme=document.body.classList.contains('theme-light')
+  ?'light':'dark';
+
+function studioPalette(){
+  return STUDIO[studioTheme];
+}
+
+function updateStudioMeta(){
+  document.querySelector('meta[name="theme-color"]').content=
+    document.body.classList.contains('gate-open')
+      ?STUDIO.dark.meta:studioPalette().meta;
+}
+
+function updateStudioEdges(){
+  const [color,opacity]=studioPalette().edge;
+  for(const o of state.bodies){
+    const e=o.userData.edge;
+    if(!e)continue;
+    e.material.color.setHex(color);
+    e.material.opacity=opacity;
+  }
+}
+
+function updateFloorTheme(){
+  if(!floorGrid)return;
+  const p=studioPalette();
+  for(const o of floorGrid.children){
+    const style=p[o.userData.studioLayer];
+    if(!style)continue;
+    o.material.color.setHex(style[0]);
+    o.material.opacity=style[1];
+  }
+}
+
+function applyStudioTheme(theme,persist=false){
+  studioTheme=theme==='light'?'light':'dark';
+  const light=studioTheme==='light';
+  const p=studioPalette();
+  document.body.classList.toggle('theme-light',light);
+  if(persist)safeSetStorage('0cad-theme',studioTheme);
+
+  updateStudioMeta();
+  $('mTheme').textContent=light?'Studio Dark に切替':'Clean White に切替';
+  $('mTheme').setAttribute('aria-pressed',String(light));
+
+  hemiLight.color.setHex(p.hemi[0]);
+  hemiLight.groundColor.setHex(p.hemi[1]);
+  hemiLight.intensity=p.hemi[2];
+
+  for(const [lamp,style] of [
+    [keyLight,p.key],[fillLight,p.fill],[rimLight,p.rim]
+  ]){
+    lamp.color.setHex(style[0]);
+    lamp.intensity=style[1];
+  }
+  renderer.toneMappingExposure=p.exposure;
+
+  updateStudioEdges();
+  updateFloorTheme();
+  refreshStudioCube();
+  layout();
+}
+
+// 白色のアルファマスクを生成し、配色はMaterial側で切り替える。
+// 床テクスチャの生成はモデル読込時のみ。シャドウマップ不使用。
+function studioFloorTexture(kind){
+  const shadow=kind==='shadow';
+  const n=shadow?256:1024;
+  const c=document.createElement('canvas');
+  c.width=c.height=n;
+  const g=c.getContext('2d');
+  const mid=n/2;
+
+  if(shadow){
+    const fade=g.createRadialGradient(mid,mid,0,mid,mid,mid);
+    for(const [at,a] of [
+      [0,.98],[.18,.91],[.36,.72],[.55,.42],
+      [.72,.17],[.88,.035],[1,0]
+    ])fade.addColorStop(at,`rgba(255,255,255,${a})`);
+    g.fillStyle=fade;
+    g.fillRect(0,0,n,n);
+  }else{
+    const step=n/32;
+    for(let i=1;i<32;i++){
+      const v=i*step+.5;
+      const major=i%4===0;
+      g.beginPath();
+      g.lineWidth=major?1.6:1;
+      g.strokeStyle=major?'rgba(255,255,255,.94)':
+        'rgba(255,255,255,.58)';
+      g.moveTo(v,0);
+      g.lineTo(v,n);
+      g.moveTo(0,v);
+      g.lineTo(n,v);
+      g.stroke();
+    }
+    g.globalCompositeOperation='destination-in';
+    const fade=g.createRadialGradient(mid,mid,0,mid,mid,mid);
+    for(const [at,a] of [
+      [0,1],[.30,.96],[.54,.72],[.73,.34],[.90,.065],[1,0]
+    ])fade.addColorStop(at,`rgba(255,255,255,${a})`);
+    g.fillStyle=fade;
+    g.fillRect(0,0,n,n);
+    g.globalCompositeOperation='source-over';
+  }
+
+  const tex=new THREE.CanvasTexture(c);
+  tex.minFilter=THREE.LinearMipmapLinearFilter;
+  tex.magFilter=THREE.LinearFilter;
+  tex.generateMipmaps=true;
+  tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
 function rebuildGrid(){
   if(floorGrid){
     scene.remove(floorGrid);
     disposeObject(floorGrid);
     floorGrid=null;
   }
-  const c=bbox.getCenter(new THREE.Vector3());
-  const size=bsize*2.4;
-  const g=new THREE.GridHelper(size,22,0x64748b,0x64748b);
-  g.rotation.x=Math.PI/2;
-  g.position.set(c.x,c.y,bbox.min.z-bsize*0.002);
-  g.material.transparent=true;
-  g.material.opacity=0.14;
-  g.material.depthWrite=false;
-  g.raycast=()=>{};
-  scene.add(g);
-  floorGrid=g;
-}
+  if(bbox.isEmpty()||!Number.isFinite(bsize)||bsize<=0)return;
 
-// ---------- モデル読み込み ----------
+  const center=bbox.getCenter(new THREE.Vector3());
+  const ext=bbox.getSize(new THREE.Vector3());
+  const footprint=Math.max(ext.x,ext.y,bsize*.18);
+  const width=Math.max(ext.x,footprint*.24);
+  const depth=Math.max(ext.y,footprint*.24);
+  const gridSize=Math.max(footprint*3.5,bsize*2.2);
+  const p=studioPalette();
+
+  floorGrid=new THREE.Group();
+  floorGrid.name='StudioFloor';
+  floorGrid.position.set(
+    center.x,center.y,bbox.min.z-bsize*.0015
+  );
+
+  function addLayer(kind,w,h,z,order){
+    const [color,opacity]=p[kind];
+    const mat=new THREE.MeshBasicMaterial({
+      map:studioFloorTexture(kind),
+      color,opacity,
+      transparent:true,
+      depthWrite:false,
+      depthTest:true,
+      toneMapped:false,
+      side:THREE.FrontSide
+    });
+    const plane=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
+    plane.name=kind==='shadow'?'ContactShadow':'TechnicalGrid';
+    plane.userData.studioLayer=kind;
+    plane.position.z=z;
+    plane.renderOrder=order;
+    plane.raycast=()=>{};
+    floorGrid.add(plane);
+  }
+
+  try{
+    addLayer('grid',gridSize,gridSize,-bsize*.0006,-20);
+    addLayer('shadow',width*1.68,depth*1.68,0,-19);
+    scene.add(floorGrid);
+  }catch(err){
+    disposeObject(floorGrid);
+    floorGrid=null;
+    throw err;
+  }
+}
 async function loadModel(glb,info,name,sourceKey){
   const seq=++loadSeq;
   const gltf=await new GLTFLoader().parseAsync(glb,'');
@@ -148,10 +325,16 @@ async function loadModel(glb,info,name,sourceKey){
   state.sourceKey=sourceKey||(state.gate?'m:'+state.gate.m:'name:'+(name||''));
   root.updateMatrixWorld(true);bbox=new THREE.Box3().setFromObject(root);
   bsize=bbox.getSize(new THREE.Vector3()).length()||100;
+  updateStudioEdges();
   rebuildGrid();
   camera.near=Math.max(bsize/2000,.05);camera.far=bsize*50;camera.updateProjectionMatrix();
+  document.body.classList.remove('gate-open');
   $('msg').style.display='none';
-  $('title').innerHTML='<b>0CAD</b><span class="sep">|</span><span class="nm">'+esc(name||'Viewer')+'</span>';
+  $('msg').style.pointerEvents='none';
+  $('msg').replaceChildren();
+  updateStudioMeta();
+  $('title').querySelector('.nm').textContent=name||'Viewer';
+  $('title').title=name||'Viewer';
   $('kbHint').classList.add('show');
   setSection(false);setMode('view');homeView();updateButtons();
   state.comments=[];state.replies={items:[],done:[]};rebuildMarkers();showTimebar();
@@ -434,20 +617,113 @@ function showPanel(){
   const sl=$('pSl');if(sl)sl.oninput=()=>{state.sec.pos=+sl.value;$('pVal').textContent=state.sec.pos.toFixed(1)+' mm';applySection();};
   layout();
 }
+
 function layout(){
-  const co=$('callout'),r=$('result');
-  if(co.classList.contains('show')){
-    co.style.top=r.classList.contains('show')?Math.round(r.getBoundingClientRect().bottom+8)+'px':'';
+  const dock=$('bottom');
+  const tb=$('tbar');
+  const panel=$('panel');
+  const hint=$('hint');
+  const sheet=$('sheet');
+  const result=$('result');
+  const callout=$('callout');
+  const kb=$('kbHint');
+  const shown=e=>e.classList.contains('show');
+  const editingSheet=shown(sheet);
+  const gap=10;
+
+  if(shown(callout)){
+    callout.style.top=shown(result)
+      ?Math.ceil(result.getBoundingClientRect().bottom+gap)+'px':'';
   }
-  const sh=$('sheet').classList.contains('show');
-  if(sh){$('panel').style.display='none';$('tbar').style.display='none';return;}
-  $('tbar').style.display='';
-  $('panel').style.display='';
-  const bRect=$('bottom').getBoundingClientRect();
-  let y=Math.max(0,Math.round(innerHeight-bRect.top))+8;
-  const tb=$('tbar');if(tb.classList.contains('show')){tb.style.bottom=y+'px';y+=tb.offsetHeight+8;}
-  const pn=$('panel');if(pn.classList.contains('show')){pn.style.bottom=y+'px';}
+
+  tb.style.display=editingSheet?'none':'';
+  panel.style.display=editingSheet?'none':'';
+  hint.style.display=editingSheet?'none':'';
+
+  const view=window.visualViewport;
+  const keyboard=editingSheet&&view
+    ?Math.max(0,innerHeight-view.height-view.offsetTop):0;
+
+  // キーボード表示時のみドックを一時退避する。
+  const keyboardOpen=keyboard>100;
+  dock.style.visibility=keyboardOpen?'hidden':'';
+  dock.style.pointerEvents=keyboardOpen?'none':'';
+
+  const rect=dock.getBoundingClientRect();
+  let y=keyboardOpen
+    ?Math.ceil(keyboard)+gap
+    :Math.ceil(innerHeight-rect.top)+gap;
+
+  let topLimit=Math.ceil($('topPill').getBoundingClientRect().bottom)+gap;
+  for(const el of [result,callout]){
+    if(shown(el)){
+      topLimit=Math.max(topLimit,
+        Math.ceil(el.getBoundingClientRect().bottom)+gap);
+    }
+  }
+
+  if(editingSheet){
+    sheet.style.bottom=y+'px';
+    sheet.style.maxHeight=Math.max(90,innerHeight-y-topLimit)+'px';
+  }else{
+    sheet.style.bottom='';
+    sheet.style.maxHeight='';
+
+    if(shown(tb)){
+      tb.style.bottom=y+'px';
+      y+=Math.ceil(tb.getBoundingClientRect().height)+gap;
+    }
+
+    const hintHeight=hint.textContent.trim()
+      ?Math.ceil(hint.getBoundingClientRect().height)+gap:0;
+
+    if(shown(panel)){
+      panel.style.bottom=y+'px';
+      panel.style.maxHeight=
+        Math.max(44,innerHeight-y-topLimit-hintHeight)+'px';
+      y+=Math.ceil(panel.getBoundingClientRect().height)+gap;
+    }
+
+    hint.style.bottom=y+'px';
+    if(hintHeight&&innerHeight-y-hintHeight<topLimit){
+      hint.style.display='none';
+    }
+  }
+
+  // PCのショートカット表示と中央ドックが干渉する場合は退避。
+  kb.style.visibility='';
+  if(shown(kb)&&kb.offsetWidth){
+    const k=kb.getBoundingClientRect();
+    if(k.right+12>rect.left||keyboardOpen){
+      kb.style.visibility='hidden';
+    }
+  }
 }
+
+let studioLayoutFrame=0;
+function scheduleStudioLayout(){
+  if(studioLayoutFrame)return;
+  studioLayoutFrame=requestAnimationFrame(()=>{
+    studioLayoutFrame=0;
+    layout();
+  });
+}
+
+if(window.visualViewport){
+  visualViewport.addEventListener('resize',scheduleStudioLayout);
+  visualViewport.addEventListener('scroll',scheduleStudioLayout);
+}
+
+if(typeof ResizeObserver!=='undefined'){
+  const hudObserver=new ResizeObserver(scheduleStudioLayout);
+  for(const id of ['bottom','panel','tbar','sheet','hint','result','callout']){
+    hudObserver.observe($(id));
+  }
+}
+
+new MutationObserver(scheduleStudioLayout).observe(document.body,{
+  attributes:true,attributeFilter:['class']
+});
 $('tFit').onclick=()=>{if(state.selected){fitTo(new THREE.Box3().setFromObject(state.selected));}else fitTo(visibleBox());};
 $('tHide').onclick=()=>setMode(state.mode==='hide'?'view':'hide');
 $('tSec').onclick=()=>{setSection(!state.sec.on);showPanel();};
@@ -458,8 +734,35 @@ $('tPlay').onclick=()=>{state.timebar=!state.timebar;if(!state.timebar){state.pl
 // ---------- 再生・時間バー ----------
 function applyTime(){if(!state.action)return;state.action.time=Math.min(state.t,state.dur-1e-4);state.mixer.update(0);}
 function showTimebar(){const b=$('tbar');b.classList.toggle('show',state.timebar&&state.dur>0);updateTbUi();buildBarMarks();layout();}
-function updateTbUi(){$('tbPlay').textContent=state.playing?'⏸':'▶';$('tbSl').value=state.dur?Math.round(state.t/state.dur*1000):0;
-  $('tbTime').textContent=`${state.t.toFixed(1)} / ${state.dur.toFixed(1)}s`;$('tbSpd').textContent='×'+state.speed;}
+
+function updateTbUi(){
+  const play=$('tbPlay');
+  const slider=$('tbSl');
+  const ratio=state.dur
+    ?Math.max(0,Math.min(1,state.t/state.dur)):0;
+  const value=Math.round(ratio*1000);
+  const playing=!!state.playing;
+
+  if(play.classList.contains('is-playing')!==playing){
+    play.classList.toggle('is-playing',playing);
+  }
+  const label=playing?'一時停止':'再生';
+  if(play.getAttribute('aria-label')!==label){
+    play.setAttribute('aria-label',label);
+    play.title=label;
+  }
+
+  if(slider.dataset.studioValue!==String(value)){
+    slider.value=String(value);
+    slider.style.setProperty('--pct',(value/10)+'%');
+    slider.dataset.studioValue=String(value);
+  }
+  const time=`${state.t.toFixed(1)} / ${state.dur.toFixed(1)}s`;
+  if($('tbTime').textContent!==time)$('tbTime').textContent=time;
+
+  const speed='×'+state.speed;
+  if($('tbSpd').textContent!==speed)$('tbSpd').textContent=speed;
+}
 function buildBarMarks(){const box=$('tbMarks');box.innerHTML='';if(!state.dur)return;
   state.comments.forEach((c,i)=>{if(c.t==null)return;const d=document.createElement('div');d.className='bm'+(isDone(c)?' done':'');d.textContent=i+1;
     d.style.left=`calc(${(c.t/state.dur)*100}% )`;d.onclick=e=>{e.stopPropagation();gotoComment(c);};box.appendChild(d);});}
@@ -569,11 +872,66 @@ canvas.addEventListener('pointerup',e=>{
 // ---------- ビューキューブ ----------
 const cvs=$('cube'),cr=new THREE.WebGLRenderer({canvas:cvs,antialias:true,alpha:true});cr.setPixelRatio(1);cr.setSize(192,192,false);
 const cs=new THREE.Scene(),cc=new THREE.PerspectiveCamera(30,1,.1,20);cc.up.set(0,0,1);
-function faceTex(t,col){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#232d3b';g.fillRect(0,0,128,128);
-  g.strokeStyle='#475569';g.lineWidth=6;g.strokeRect(3,3,122,122);g.fillStyle=col||'#dce8f7';g.font='bold 54px "Yu Gothic UI",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,64,68);
-  const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({map:tx});}
-// 面の順: +X 右, -X 左, +Y 後, -Y 前, +Z 上, -Z 下
-const cube=new THREE.Mesh(new THREE.BoxGeometry(1.4,1.4,1.4),[faceTex('右'),faceTex('左'),faceTex('後'),faceTex('前'),faceTex('上'),faceTex('下')]);
+
+const studioCubeLabels=['右','左','後','前','上','下'];
+
+function paintCubeFace(c,t,index){
+  const g=c.getContext('2d');
+  const [top,bottom,line,ink,accent]=studioPalette().cube;
+  const n=c.width;
+  g.clearRect(0,0,n,n);
+
+  const bg=g.createLinearGradient(0,0,n*.75,n);
+  bg.addColorStop(0,top);
+  bg.addColorStop(1,bottom);
+  g.fillStyle=bg;
+  g.fillRect(0,0,n,n);
+
+  if(index===4){
+    g.fillStyle=studioTheme==='light'
+      ?'rgba(56,189,248,.12)':'rgba(56,189,248,.15)';
+    g.fillRect(0,0,n,n);
+  }
+
+  g.strokeStyle=line;
+  g.lineWidth=3;
+  g.strokeRect(1.5,1.5,n-3,n-3);
+  g.strokeStyle='rgba(255,255,255,.32)';
+  g.lineWidth=2;
+  g.beginPath();
+  g.moveTo(4,4);
+  g.lineTo(n-4,4);
+  g.stroke();
+
+  g.fillStyle=index===4?accent:ink;
+  g.font='600 47px "Yu Gothic UI","Meiryo",sans-serif';
+  g.textAlign='center';
+  g.textBaseline='middle';
+  g.fillText(t,n/2,n/2+3);
+}
+
+function faceTex(t,index){
+  const c=document.createElement('canvas');
+  c.width=c.height=128;
+  paintCubeFace(c,t,index);
+  const tx=new THREE.CanvasTexture(c);
+  tx.colorSpace=THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({
+    map:tx,transparent:true,opacity:.94,toneMapped:false
+  });
+}
+
+const cube=new THREE.Mesh(
+  new THREE.BoxGeometry(1.4,1.4,1.4),
+  studioCubeLabels.map((label,i)=>faceTex(label,i))
+);
+
+function refreshStudioCube(){
+  cube.material.forEach((mat,i)=>{
+    paintCubeFace(mat.map.image,studioCubeLabels[i],i);
+    mat.map.needsUpdate=true;
+  });
+}
 cs.add(cube);
 const axl=[[1,0,0,0xe2483d],[0,1,0,0x57b24a],[0,0,1,0x3f82e6]].map(([x,y,z,c])=>{const l=mkLine(new THREE.Vector3(-.7,-.7,-.7),new THREE.Vector3(x?.95:-.7,y?.95:-.7,z?.95:-.7),c);l.material.linewidth=2;l.material.depthTest=true;cs.add(l);return l;});
 function drawCube(){const d=camera.position.clone().sub(controls.target).normalize();cc.position.copy(d.multiplyScalar(4.6));cc.lookAt(0,0,0);cr.render(cs,cc);}
@@ -601,10 +959,40 @@ function frame(t){
   }
   renderer.render(scene,camera);drawCube();window.__frames=(window.__frames||0)+1;
 }
+const requestedTheme=new URLSearchParams(location.search).get('theme');
+applyStudioTheme(
+  requestedTheme==='light'||requestedTheme==='dark'
+    ?requestedTheme:studioTheme,
+  requestedTheme==='light'||requestedTheme==='dark'
+);
 resize();updateButtons();requestAnimationFrame(frame);
 
 // ---------- メニュー / 開く（URL＋パスワード。仕様書 60 §12） ----------
-$('btnMenu').onclick=e=>{e.stopPropagation();$('menu').classList.toggle('show');};
+$('btnMenu').onclick=e=>{
+  e.stopPropagation();
+  $('menu').classList.toggle('show');
+};
+
+new MutationObserver(()=>{
+  $('btnMenu').setAttribute(
+    'aria-expanded',String($('menu').classList.contains('show'))
+  );
+}).observe($('menu'),{attributes:true,attributeFilter:['class']});
+
+$('mTheme').onclick=()=>{
+  $('menu').classList.remove('show');
+  const next=studioTheme==='dark'?'light':'dark';
+  applyStudioTheme(next,true);
+
+  // URLに明示指定がある場合だけ同期。m、demoなどは保持。
+  try{
+    const url=new URL(location.href);
+    if(url.searchParams.has('theme')){
+      url.searchParams.set('theme',next);
+      history.replaceState(history.state,'',url);
+    }
+  }catch{}
+};
 addEventListener('pointerdown',e=>{if(!$('menu').contains(e.target)&&e.target!==$('btnMenu'))$('menu').classList.remove('show');});
 $('mDemo').onclick=async()=>{$('menu').classList.remove('show');await openFromUrl('./demo/');};
 $('mMotion').onclick=async()=>{$('menu').classList.remove('show');await openFromUrl('./demo_motion/');};
@@ -626,11 +1014,83 @@ function loadLocalComments(){
     if(d&&d.items&&d.items.length){const ids=new Set(state.comments.map(c=>c.id));d.items.forEach(c=>{if(!ids.has(c.id))state.comments.push(c);});rebuildMarkers();}
   }catch(e){}
 }
-function showGate(note){const m=$('msg');m.style.display='';m.style.pointerEvents='auto';$('kbHint').classList.remove('show');
+
+function showGate(note){
+  const m=$('msg');
+  document.body.classList.add('gate-open');
+  updateStudioMeta();
+  m.style.display='';
+  m.style.pointerEvents='auto';
+  $('kbHint').classList.remove('show');
+
   const mm=new URLSearchParams(location.search).get('m')||'';
-  m.innerHTML=`<div class="gate glass"><h2><b>0CAD</b> Viewer</h2>${note?`<div class="gnote">${esc(note)}</div>`:''}<input id="gName" placeholder="お名前（初回のみ）"><input id="gPw" type="password" placeholder="パスワード"><button class="sbtn gbtn" id="gGo">開く</button></div>`;
+
+  m.innerHTML=`
+    <div class="gate glass" role="region" aria-labelledby="gateHeading">
+      <svg class="studio-logo" viewBox="0 0 40 44" fill="none"
+     aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gateLogoGradient" x1="4" y1="3" x2="34" y2="41"
+                    gradientUnits="userSpaceOnUse">
+      <stop stop-color="#a5f3fc"/>
+      <stop offset=".43" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <path d="M20 2 37 11.5 20 21 3 11.5Z"
+        fill="#38bdf8" fill-opacity=".26"/>
+  <path d="M3 11.5 20 21V41L3 31Z"
+        fill="#0ea5e9" fill-opacity=".16"/>
+  <path d="M37 11.5 20 21V41L37 31Z"
+        fill="#0284c7" fill-opacity=".42"/>
+  <g stroke="url(#gateLogoGradient)" stroke-width="2.3"
+     stroke-linejoin="round" stroke-linecap="round">
+    <path d="M20 2 37 11.5V31L20 41 3 31V11.5Z"/>
+    <path d="M3 11.5 20 21 37 11.5M20 21V41"/>
+    <path d="M11.5 16.25 28.5 6.75M28.5 16.25V26"/>
+  </g>
+</svg>
+      <h2 id="gateHeading"><b>0CAD</b> Viewer</h2>
+      <div class="gate-sub">共有された3Dモデルを開きます</div>
+      <div class="gate-model">3D Model</div>
+      ${note?`<div class="gnote" role="alert">${esc(note)}</div>`:''}
+      <label class="gate-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="7.5" r="3.7"/>
+          <path d="M4.5 20v-1.6c0-3.1 3.1-5.1 7.5-5.1s7.5 2 7.5 5.1V20"/>
+        </svg>
+        <input id="gName" aria-label="お名前"
+          placeholder="お名前（初回のみ）"
+          autocomplete="name" enterkeyhint="next">
+      </label>
+      <label class="gate-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4.5" y="10" width="15" height="11" rx="2.5"/>
+          <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/>
+        </svg>
+        <input id="gPw" type="password" aria-label="パスワード"
+          placeholder="パスワード"
+          autocomplete="current-password" enterkeyhint="go">
+      </label>
+      <button type="button" class="sbtn gbtn" id="gGo">開く</button>
+    </div>`;
+
+  $('gName').addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.isComposing){
+      e.preventDefault();
+      $('gPw').focus();
+    }
+  });
+  $('gPw').addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.isComposing){
+      e.preventDefault();
+      $('gGo').click();
+    }
+  });
   $('gName').value=state.me.name||'';
   $('gGo').onclick=async()=>{const name=$('gName').value.trim(),pw=$('gPw').value;if(!name||!pw){showGate('お名前とパスワードを入れてください');return;}
+    $('gGo').disabled=true;
+    $('gGo').textContent='読み込み中…';
     state.me.name=name;safeSetStorage('0cad-name',name);setStatus('読み込み中…');
     try{const r=await Api.open(mm,pw,name,(i,n)=>setStatus(`読み込み中 ${i}/${n}`));state.gate={m:mm,pw};const root=await loadModel(r.glb,r.info,r.info.name||'','m:'+mm);if(!root)return;applyData(r.comments,r.replies);loadLocalComments();setStatus('');}
     catch(e){setStatus('');showGate(e.message||'開けませんでした');}};}
