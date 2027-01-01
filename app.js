@@ -1096,6 +1096,7 @@ function showGate(note){
     catch(e){setStatus('');showGate(e.message||'開けませんでした');}};}
 const qs=new URLSearchParams(location.search);
 if(qs.has('demo'))openFromUrl(qs.get('demo')==='motion'?'./demo_motion/':qs.get('demo')==='cell'?'./demo_cell/':'./demo/');
+else if(qs.has('master'))import('./master.js').then(M=>M.init({$,state,loadModel,applyData,loadLocalComments,closeComment,setStatus}));
 else if(qs.get('m'))showGate('');
 else{$('msg').style.display='';$('msg').innerHTML='メールで届いたURLから開いてください<br><span style="font-size:13px">（⋮ → サンプルで動作を試せます）</span>';}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
