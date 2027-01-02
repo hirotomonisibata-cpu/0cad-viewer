@@ -1,4 +1,4 @@
-const V='v11',CORE=['./','index.html','app.js','backend.js','master.js','drive.js','manifest-master.json','manifest.json','icon-192.png','lib/three.module.js','lib/three.core.js','free_controls.js','lib/GLTFLoader.js','lib/BufferGeometryUtils.js','lib/SkeletonUtils.js'];
+const V='v12',CORE=['./','index.html','app.js','backend.js','master.js','drive.js','manifest-master.json','manifest.json','icon-v2-192.png','lib/three.module.js','lib/three.core.js','free_controls.js','lib/GLTFLoader.js','lib/BufferGeometryUtils.js','lib/SkeletonUtils.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==location.origin)return;
