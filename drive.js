@@ -4,7 +4,7 @@ const SCOPE='https://www.googleapis.com/auth/drive';
 const ROOT_NAME='スマホ', COMMENT_NAME='コメント.json';
 let token=null,tokenExp=0,tc=null,cur=null;   // cur = {folderId, commentId}
 
-try{const t=JSON.parse(sessionStorage.getItem('0cad-tok')||'null');if(t&&t.exp>Date.now()+60000){token=t.tok;tokenExp=t.exp;}}catch(e){}
+try{const t=JSON.parse(localStorage.getItem('0cad-tok')||'null');if(t&&t.exp>Date.now()+60000){token=t.tok;tokenExp=t.exp;}}catch(e){}
 
 function loadGis(){return new Promise((res,rej)=>{if(window.google&&google.accounts)return res();
   const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=res;s.onerror=()=>rej(new Error('Googleに接続できません'));document.head.appendChild(s);});}
@@ -13,19 +13,19 @@ export async function login(){
   return new Promise((res,rej)=>{
     tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:r=>{
       if(r.error)return rej(new Error(r.error));
-      token=r.access_token;tokenExp=Date.now()+(r.expires_in-60)*1000;
-      sessionStorage.setItem('0cad-tok',JSON.stringify({tok:token,exp:tokenExp}));res();}});
-    tc.requestAccessToken({prompt:token?'':'consent'});});
+      localStorage.setItem('0cad-granted','1');token=r.access_token;tokenExp=Date.now()+(r.expires_in-60)*1000;
+      localStorage.setItem('0cad-tok',JSON.stringify({tok:token,exp:tokenExp}));res();}});
+    tc.requestAccessToken({prompt:localStorage.getItem('0cad-granted')?'':'consent'});});
 }
 async function ensure(){if(!token||Date.now()>tokenExp)await login();}
-async function api(path,opt={}){
+export async function api(path,opt={}){
   await ensure();
   const r=await fetch('https://www.googleapis.com'+path,{...opt,headers:{Authorization:'Bearer '+token,...(opt.headers||{})}});
   if(r.status===401){token=null;await ensure();return api(path,opt);}
   if(!r.ok)throw new Error('Drive '+r.status);return r;
 }
 const q=s=>encodeURIComponent(s);
-async function list(query){const r=await api(`/drive/v3/files?q=${q(query)}&fields=files(id,name,modifiedTime)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true&orderBy=modifiedTime desc`);return (await r.json()).files;}
+export async function list(query){const r=await api(`/drive/v3/files?q=${q(query)}&fields=files(id,name,modifiedTime,mimeType)&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true&orderBy=modifiedTime desc`);return (await r.json()).files;}
 export async function listModels(){
   const roots=await list(`name='${ROOT_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
   const out=[];for(const r of roots){out.push(...await list(`'${r.id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`));}
@@ -53,7 +53,7 @@ export async function openModel(m){
 }
 let pending=null,busy=false;
 export async function saveComments(doc){
-  if(!cur||!token&&!sessionStorage.getItem('0cad-tok'))return 'local';
+  if(!cur||!token&&!localStorage.getItem('0cad-tok'))return 'local';
   pending=doc;if(busy)return 'ok';busy=true;
   try{while(pending){const d=pending;pending=null;
     const body=JSON.stringify(d,null,1);
