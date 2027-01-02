@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {FreeControls} from './free_controls.js';
 import {GLTFLoader} from './lib/GLTFLoader.js';
 import * as Api from './backend.js';
+import {startSplash} from './splash.js';
 
 const $=id=>document.getElementById(id);
 const safeGetStorage=k=>{try{return localStorage.getItem(k)||'';}catch{return '';}};
@@ -287,7 +288,12 @@ function rebuildGrid(){
     throw err;
   }
 }
-async function loadModel(glb,info,name,sourceKey){
+let spl=null,splT=null;
+function splBegin(text){if(spl)return;spl=startSplash();let p=0;spl.setProgress(0,text);splT=setInterval(()=>{p+=(0.92-p)*0.06;spl.setProgress(p,text);},100);}
+function splEnd(){if(!spl)return;clearInterval(splT);const s=spl;spl=null;s.setProgress(1,'完了');setTimeout(()=>s.finish(),150);}
+window.__splash={begin:splBegin,end:splEnd};
+async function loadModel(...a){splBegin('図面を読み込み中');try{return await _loadModel(...a);}finally{splEnd();}}
+async function _loadModel(glb,info,name,sourceKey){
   const seq=++loadSeq;
   const gltf=await new GLTFLoader().parseAsync(glb,'');
   if(seq!==loadSeq){disposeObject(gltf.scene);return null;}
@@ -1099,5 +1105,6 @@ if(qs.has('demo'))openFromUrl(qs.get('demo')==='motion'?'./demo_motion/':qs.get(
 else if(qs.has('master'))import('./master.js').then(M=>M.init({$,state,loadModel,applyData,loadLocalComments,closeComment,setStatus}));
 else if(qs.get('m'))showGate('');
 else{$('msg').style.display='';$('msg').innerHTML='メールで届いたURLから開いてください<br><span style="font-size:13px">（⋮ → サンプルで動作を試せます）</span>';}
+splBegin('起動しています');setTimeout(splEnd,1600);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__v={Api,state,THREE,camera,controls,pick,loadModel,setMode,setSection,applySection,onDimTap,tween,gotoComment,seek,showList,closeList,hitCommentPin,onCommentTap,cWorld,applyTime};
